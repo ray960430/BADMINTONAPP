@@ -7,22 +7,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 
-from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
-
-try:
-    from google import genai
-    from google.genai import types as genai_types
-except ImportError:  # Gemini is optional at runtime; local advisor always works.
-    genai = None
-    genai_types = None
 
 BASE_DIR = Path(__file__).resolve().parent
 CSV_PATH = BASE_DIR / "miaoli_badminton_venues_shops.csv"
 DB_PATH = Path(os.environ.get("DATABASE_PATH", BASE_DIR / "badminton.db"))
 CATEGORY_OPTIONS = ["公立與校園羽球場館", "商業羽球館與常態零打", "羽球器材與專業穿線店"]
-load_dotenv(BASE_DIR / ".env")
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
@@ -91,32 +82,6 @@ def get_user_records(user_id):
         return [{**dict(r), "scores": json.loads(r["scores_json"]), "points": json.loads(r["points_json"])} for r in rows]
 
 
-def ask_badminton_advisor(districts, level, need_type, user_question):
-    venues = load_and_filter_venues(districts=districts)
-    context = [{k: v for k, v in row.items() if k in ("編號", "名稱", "鄉鎮市區", "完整地址", "類別", "零打資訊或服務項目", "場地與營業特色", "資料來源網址", "租借資訊或常態開放時間", "預約或聯絡電話", "營業或開放時間", "google_maps_url")} for row in venues]
-    prompt = f"使用者程度：{level}\n諮詢目的：{need_type}\n問題：{user_question}\n唯一場館資料：{json.dumps(context, ensure_ascii=False)}"
-    key = os.environ.get("GEMINI_API_KEY")
-    if key and genai:
-        try:
-            client = genai.Client(api_key=key)
-            system_prompt = "你是羽你約苗栗AI顧問，以親切專業的苗栗在地學長口吻回答。只能依據本次提供的 CSV 場館資料，不可編造店家或地址。遇資訊不一致或穿線證據較久（艾町羽球、成功體育用品社、玉山頭份店等），主動提醒「建議先電話確認現況與穿線服務」。每次推薦場館須附「實際臨打場次與開放時段以官方／現場公告為準」。沒有適合資料要坦白說明。"
-            response = client.models.generate_content(model="gemini-flash-latest", contents=prompt,
-                config=genai_types.GenerateContentConfig(system_instruction=system_prompt))
-            return {"answer": response.text, "venues": context, "source": "gemini"}
-        except Exception:
-            pass
-    picks = context[:8]
-    lines = [f"依照你選的地區與「{need_type}」需求，這裡是資料庫中可參考的項目："]
-    for v in picks:
-        lines.append(f"• {v['名稱']}（{v['鄉鎮市區']}）｜{v.get('零打資訊或服務項目','')}｜{v.get('租借資訊或常態開放時間','')}\n地址：{v.get('完整地址','')}\n地圖：{v.get('google_maps_url','')}\n來源：{v.get('資料來源網址','')}")
-    if not picks:
-        lines.append("目前所選鄉鎮沒有找到資料，試著擴大鄉鎮範圍看看。")
-    if any(any(s in (v.get("名稱", "") + v.get("場地與營業特色", "")) for s in ("艾町羽球", "成功體育用品社", "玉山")) for v in picks):
-        lines.append("提醒：相關資訊可能不一致或較久，建議先電話確認現況與穿線服務。")
-    lines.append("實際臨打場次與開放時段以官方／現場公告為準。")
-    return {"answer": "\n\n".join(lines), "venues": picks, "source": "local"}
-
-
 def _json_body():
     return request.get_json(silent=True) or {}
 
@@ -140,12 +105,6 @@ def index():
 def venues_api():
     rows = load_and_filter_venues(request.args.getlist("districts"), request.args.getlist("categories"), request.args.get("open_only") == "true", request.args.get("keyword"))
     return jsonify({"venues": rows, "count": len(rows), "districts": sorted({r["鄉鎮市區"] for r in load_and_filter_venues()}), "categories": CATEGORY_OPTIONS})
-
-
-@app.post("/api/advisor")
-def advisor_api():
-    d = _json_body()
-    return jsonify(ask_badminton_advisor(d.get("districts"), d.get("level", "新手"), d.get("need_type", "今晚找零打場館"), d.get("user_question", "")))
 
 
 @app.post("/api/register")
