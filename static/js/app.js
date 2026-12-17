@@ -6,7 +6,7 @@
   const safeText = (id, value) => { const el=byId(id); if(el) el.textContent=value; };
   const safeToggle = (id, name, value) => { const el=byId(id); if(el) el.classList.toggle(name,value); };
   const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const state = { districts:[], categories:[], venues:[], user:null, favoriteIds:new Set(), format:null, game:null, chart:null, reportChart:null, history:[], timer:null, elapsed:0, running:false, serve:null, locked:false, historyCharts:new Map() };
+  const state = { districts:[], categories:[], venues:[], user:null, favoriteIds:new Set(), format:null, game:null, chart:null, reportCharts:[], history:[], timer:null, elapsed:0, running:false, serve:null, locked:false, historyCharts:new Map() };
   const api = async (url, options={}) => { const r=await fetch(url,{headers:{'Content-Type':'application/json'},...options}); const d=await r.json(); if(!r.ok) throw Error(d.error||'服務暫時無法使用'); return d; };
   const fmt = n => `${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;
 
@@ -57,9 +57,9 @@
   function startMatch(){
     if(!state.locked||!state.serve)return;
     const bwf=byId('ruleset')?.value==='bwf',customBest=Number(byId('bestOf')?.value||3);
-    state.format={name:bwf?'2027 國際賽標準制｜BWF 3×15':'彈性計分模式',target:bwf?15:Number(byId('target')?.value||21),cap:bwf?21:Number(byId('cap')?.value||30),deuce:bwf?true:Boolean(byId('deuce')?.checked),bestOf:bwf?3:customBest,matchType:byId('matchType')?.value||'單打'};
+    state.format={name:bwf?'2027 國際賽標準制｜BWF 3×15':'彈性計分模式',target:bwf?15:Number(byId('target')?.value||21),targetScore:bwf?15:Number(byId('target')?.value||21),cap:bwf?21:Number(byId('cap')?.value||30),deuce:bwf?true:Boolean(byId('deuce')?.checked),bestOf:bwf?3:customBest,totalSets:bwf?3:customBest,enableMidSetSwitch:bwf?true:Boolean(byId('midSetSwitch')?.checked),matchType:byId('matchType')?.value||'單打'};
     const teamA=byId('teamA')?.value||'A 方',teamB=byId('teamB')?.value||'B 方';
-    state.game={scoreA:0,scoreB:0,setsA:0,setsB:0,gameNo:1,serving:state.serve,completedSets:[],trajectory:[{a:0,b:0}],undoStack:[],setLocked:false,matchOver:false,matchWinner:null,isSidesSwapped:false,playerPositions:{A:{left:byId('playerA1')?.value||`${teamA} 隊員 1`,right:byId('playerA2')?.value||`${teamA} 隊員 2`},B:{left:byId('playerB1')?.value||`${teamB} 隊員 1`,right:byId('playerB2')?.value||`${teamB} 隊員 2`}}};
+    state.game={scoreA:0,scoreB:0,setsA:0,setsB:0,gameNo:1,serving:state.serve,completedSets:[],trajectory:[{a:0,b:0}],undoStack:[],setLocked:false,matchOver:false,matchWinner:null,isSidesSwapped:false,hasSwitchedMidSet:false,midSwitchPending:false,playerPositions:{A:{left:byId('playerA1')?.value||`${teamA} 隊員 1`,right:byId('playerA2')?.value||`${teamA} 隊員 2`},B:{left:byId('playerB1')?.value||`${teamB} 隊員 1`,right:byId('playerB2')?.value||`${teamB} 隊員 2`}}};
     state.elapsed=0;state.running=false;clearInterval(state.timer);safeText('timer','00:00');safeText('timerToggle','開始計時');
     safeToggle('setup','hidden',true);safeToggle('game','hidden',false);safeText('gameBadge',state.format.name);safeText('labelA',byId('teamA')?.value||'A 方');safeText('labelB',byId('teamB')?.value||'B 方');
     const chartGame=byId('chartGame');if(chartGame)chartGame.innerHTML=Array.from({length:state.format.bestOf},(_,i)=>`<option value="${i+1}">第 ${i+1} 局</option>`).join('');
@@ -80,11 +80,11 @@
     const currentSetsWon=team==='A'?g.setsA:g.setsB;
     return currentSetsWon+1>=setsToWin?'Match point':'Game point';
   }
-  function takeSnapshot(){const g=state.game;return {scoreA:g.scoreA,scoreB:g.scoreB,setsA:g.setsA,setsB:g.setsB,gameNo:g.gameNo,serving:g.serving,completedSets:JSON.parse(JSON.stringify(g.completedSets)),trajectory:JSON.parse(JSON.stringify(g.trajectory)),playerPositions:JSON.parse(JSON.stringify(g.playerPositions)),setLocked:g.setLocked,matchOver:g.matchOver,matchWinner:g.matchWinner,isSidesSwapped:g.isSidesSwapped,elapsed:state.elapsed};}
-  function restoreSnapshot(s){if(!state.game)return;const g=state.game;Object.assign(g,{scoreA:s.scoreA,scoreB:s.scoreB,setsA:s.setsA,setsB:s.setsB,gameNo:s.gameNo,serving:s.serving,completedSets:s.completedSets,trajectory:s.trajectory,playerPositions:s.playerPositions,setLocked:s.setLocked,matchOver:s.matchOver,matchWinner:s.matchWinner,isSidesSwapped:s.isSidesSwapped});state.elapsed=s.elapsed;safeText('timer',fmt(state.elapsed));safeText('matchMessage','');safeToggle('nextSetWrap','hidden',!g.setLocked||g.matchOver);safeToggle('winnerBanner','hidden',!g.matchOver);drawCourt();renderScore();redrawGraph();}
+  function takeSnapshot(){const g=state.game;return {scoreA:g.scoreA,scoreB:g.scoreB,setsA:g.setsA,setsB:g.setsB,gameNo:g.gameNo,serving:g.serving,completedSets:JSON.parse(JSON.stringify(g.completedSets)),trajectory:JSON.parse(JSON.stringify(g.trajectory)),playerPositions:JSON.parse(JSON.stringify(g.playerPositions)),setLocked:g.setLocked,matchOver:g.matchOver,matchWinner:g.matchWinner,isSidesSwapped:g.isSidesSwapped,hasSwitchedMidSet:g.hasSwitchedMidSet,midSwitchPending:g.midSwitchPending,elapsed:state.elapsed};}
+  function restoreSnapshot(s){if(!state.game)return;const g=state.game;Object.assign(g,{scoreA:s.scoreA,scoreB:s.scoreB,setsA:s.setsA,setsB:s.setsB,gameNo:s.gameNo,serving:s.serving,completedSets:s.completedSets,trajectory:s.trajectory,playerPositions:s.playerPositions,setLocked:s.setLocked,matchOver:s.matchOver,matchWinner:s.matchWinner,isSidesSwapped:s.isSidesSwapped,hasSwitchedMidSet:s.hasSwitchedMidSet,midSwitchPending:s.midSwitchPending});state.elapsed=s.elapsed;safeText('timer',fmt(state.elapsed));safeText('matchMessage','');safeToggle('nextSetWrap','hidden',!g.setLocked||g.matchOver);safeToggle('winnerBanner','hidden',!g.matchOver);drawCourt();renderScore();redrawGraph();}
   // Rally transaction order: mutate score + trajectory + Undo, paint score and chart, then adjudicate.
   function addScore(team){
-    const g=state.game;if(!g||g.matchOver||g.setLocked||!['A','B'].includes(team))return;
+    const g=state.game;if(!g||g.matchOver||g.setLocked||g.midSwitchPending||!['A','B'].includes(team))return;
     g.undoStack.push(takeSnapshot());
     const wasServing=g.serving;if(team==='A')g.scoreA+=1;else g.scoreB+=1;
     if(state.format.matchType==='雙打'&&team===wasServing){const p=g.playerPositions[team];[p.left,p.right]=[p.right,p.left]}
@@ -92,7 +92,17 @@
     const point={a:g.scoreA,b:g.scoreB};g.trajectory.push(point);
     renderScore();redrawGraph();
     const rules={...state.format,mode:state.format.name.startsWith('2027')?'bwf':'custom'};
-    if(!checkSetWinner(g.scoreA,g.scoreB,rules))return;
+    if(!checkSetWinner(g.scoreA,g.scoreB,rules)){
+      const isDecidingSet=g.gameNo===state.format.totalSets;
+      const switchScore=Math.floor(state.format.targetScore/2)+1;
+      if(isDecidingSet&&state.format.enableMidSetSwitch&&!g.hasSwitchedMidSet&&Math.max(g.scoreA,g.scoreB)===switchScore){
+        g.midSwitchPending=true;
+        renderScore();
+        safeText('midSetSwitchMessage',`決勝局已有隊伍先取得 ${switchScore} 分！請雙方交換場地後繼續下半場比賽。`);
+        const modal=byId('midSetSwitchDialog');if(modal)modal.showModal();
+      }
+      return;
+    }
     const setWinner=g.scoreA>g.scoreB?'A':'B';
     g.completedSets.push({a:g.scoreA,b:g.scoreB,winner:setWinner,trajectory:JSON.parse(JSON.stringify(g.trajectory))});
     if(setWinner==='A')g.setsA+=1;else g.setsB+=1;
@@ -109,18 +119,30 @@
     }
     renderScore();redrawGraph();
   }
-  function beginNextSet(){const g=state.game;if(!g||!g.setLocked||g.matchOver)return;g.gameNo++;g.scoreA=0;g.scoreB=0;g.trajectory=[{a:0,b:0}];g.setLocked=false;g.isSidesSwapped=!g.isSidesSwapped;g.serving=g.completedSets.at(-1)?.winner||g.serving;const select=byId('chartGame');if(select)select.value=String(g.gameNo);safeToggle('nextSetWrap','hidden',true);safeText('matchMessage',`第 ${g.gameNo} 局開始！已交換場地。`);drawCourt();renderScore();redrawGraph();}
+  function beginNextSet(){const g=state.game;if(!g||!g.setLocked||g.matchOver)return;g.gameNo++;g.scoreA=0;g.scoreB=0;g.trajectory=[{a:0,b:0}];g.setLocked=false;g.isSidesSwapped=!g.isSidesSwapped;g.hasSwitchedMidSet=false;g.midSwitchPending=false;g.serving=g.completedSets.at(-1)?.winner||g.serving;const select=byId('chartGame');if(select)select.value=String(g.gameNo);safeToggle('nextSetWrap','hidden',true);safeText('matchMessage',`第 ${g.gameNo} 局開始！已交換場地。`);drawCourt();renderScore();redrawGraph();}
 
-  function drawCourt(){const g=state.game;if(!g)return;const a=byId('halfA'),b=byId('halfB'),map=$('.court-map'),teams=$('.teams-score');if(!a||!b)return;const aFirst=g.isSidesSwapped?'B':'A',bFirst=g.isSidesSwapped?'A':'B';a.dataset.position=aFirst;b.dataset.position=bFirst;if(map)map.classList.toggle('switched',g.isSidesSwapped);if(teams)teams.classList.toggle('switched',g.isSidesSwapped);}
+  function drawCourt(){const g=state.game;if(!g)return;const map=$('.court-map'),teams=$('.teams-score');const leftTeam=g.isSidesSwapped?'B':'A',rightTeam=g.isSidesSwapped?'A':'B';safeText('courtLabelLeft',`${leftTeam} 方面向球網`);safeText('courtLabelRight',`${rightTeam} 方面向球網`);if(map)map.classList.toggle('switched',g.isSidesSwapped);if(teams)teams.classList.toggle('switched',g.isSidesSwapped);}
   function renderScore(){
     const g=state.game;if(!g)return;
-    const teamCards=$('.teams-score'),courtMap=$('.court-map');if(teamCards)teamCards.classList.toggle('switched',g.isSidesSwapped);if(courtMap)courtMap.classList.toggle('switched',g.isSidesSwapped);
+    drawCourt();
     safeText('scoreA',g.scoreA);safeText('scoreB',g.scoreB);safeText('setsA',`${g.setsA} 局`);safeText('setsB',`${g.setsB} 局`);safeText('gameNumber',`第 ${g.gameNo} 局`);
-    const a=byId('pointA'),b=byId('pointB'),undo=byId('undo');if(a)a.disabled=g.setLocked||g.matchOver;if(b)b.disabled=g.setLocked||g.matchOver;if(undo)undo.disabled=!g.undoStack.length;
-    ['A','B'].forEach(side=>{const half=byId(`half${side}`),marker=byId(`server${side}`);if(!half)return;half.classList.toggle('serving',g.serving===side);const score=side==='A'?g.scoreA:g.scoreB,zone=score%2===0?'even':'odd';if(marker){marker.classList.toggle('hidden',g.serving!==side);const name=byId(side==='A'?'labelA':'labelB')?.textContent||`${side} 方`;const courtSide=zone==='even'?'right':'left';const player=g.playerPositions?.[side]?.[courtSide];marker.textContent=state.format?.matchType==='雙打'?`${player||name} · ${zone==='even'?'右位':'左位'}發球`:'發球方'};
-      $$('.service-box',half).forEach(box=>box.classList.toggle('highlight',g.serving===side&&box.dataset.zone===zone));
-      const badge=byId(`pointBadge${side}`),label=getPointLabel(side);if(badge){badge.textContent=label||'';badge.classList.toggle('hidden',!label);badge.classList.toggle('match-point',label==='Match point');badge.classList.toggle('game-point',label==='Game point')}
-    });
+    const a=byId('pointA'),b=byId('pointB'),undo=byId('undo');if(a)a.disabled=g.setLocked||g.matchOver||g.midSwitchPending;if(b)b.disabled=g.setLocked||g.matchOver||g.midSwitchPending;if(undo)undo.disabled=!g.undoStack.length||g.midSwitchPending;
+    const leftTeam=g.isSidesSwapped?'B':'A',rightTeam=g.isSidesSwapped?'A':'B';
+    const serverScore=g.serving==='A'?g.scoreA:g.scoreB,serviceZone=serverScore%2===0?'even':'odd';
+    const physicalHalves=[{id:'courtLeft',team:leftTeam},{id:'courtRight',team:rightTeam}];
+    for(const halfInfo of physicalHalves){
+      const half=byId(halfInfo.id);if(!half)continue;
+      const team=halfInfo.team,zone=serviceZone,zoneLabel=zone==='even'?'右位':'左位';
+      const isServer=team===g.serving,role=isServer?'serve-active':'receive-active';
+      half.classList.toggle('serving',isServer);
+      const teamName=byId(team==='A'?'labelA':'labelB')?.textContent||`${team} 方`;
+      const courtSide=zone==='even'?'right':'left',player=g.playerPositions?.[team]?.[courtSide]||teamName;
+      $$('.service-box',half).forEach(box=>{
+        const active=box.dataset.zone===zone;box.classList.toggle('serve-active',active&&isServer);box.classList.toggle('receive-active',active&&!isServer);
+        let roleLabel=$('.role-label',box);if(active){if(!roleLabel){roleLabel=document.createElement('span');roleLabel.className='role-label';box.append(roleLabel)}roleLabel.textContent=state.format?.matchType==='雙打'?(isServer?`🏸 ${zoneLabel}發球・${player}`:`🛡️ ${zoneLabel}接發球・${player}`):(isServer?`🏸 發球方・${teamName}`:`🛡️ 接發球方・${teamName}`)}else if(roleLabel)roleLabel.remove();
+      });
+    }
+    ['A','B'].forEach(side=>{const badge=byId(`pointBadge${side}`),label=getPointLabel(side);if(badge){badge.textContent=label||'';badge.classList.toggle('hidden',!label);badge.classList.toggle('match-point',label==='Match point');badge.classList.toggle('game-point',label==='Game point')}});
     updateReport();
   }
   function bindScore(){
@@ -131,17 +153,24 @@
     const reset=byId('timerReset');if(reset)reset.onclick=()=>{state.elapsed=0;safeText('timer','00:00');updateReport()};
     const fresh=byId('newMatch');if(fresh)fresh.onclick=()=>{clearInterval(state.timer);state.running=false;safeToggle('game','hidden',true);safeToggle('setup','hidden',false);state.locked=false;const start=byId('startMatch');if(start)start.disabled=true};
     const chartGame=byId('chartGame');if(chartGame)chartGame.onchange=redrawGraph;
+    const confirmSwitch=byId('confirmMidSetSwitch'),switchDialog=byId('midSetSwitchDialog');if(switchDialog)switchDialog.addEventListener('cancel',e=>e.preventDefault());if(confirmSwitch)confirmSwitch.onclick=()=>{const g=state.game,modal=byId('midSetSwitchDialog');if(!g||!g.midSwitchPending)return;g.isSidesSwapped=!g.isSidesSwapped;g.hasSwitchedMidSet=true;g.midSwitchPending=false;if(modal)modal.close();safeText('matchMessage','決勝局已交換場地，請繼續下半場比賽。');drawCourt();renderScore();redrawGraph()};
     const save=byId('saveMatch');if(save)save.onclick=saveMatch;
     const download=byId('downloadReport');if(download)download.onclick=downloadReport;
   }
 
   function setTrajectories(){const g=state.game;if(!g)return[];const rows=g.completedSets.map((s,i)=>({number:i+1,trajectory:s.trajectory,final:{a:s.a,b:s.b}}));if(!g.matchOver&&!g.setLocked)rows.push({number:g.gameNo,trajectory:g.trajectory,final:{a:g.scoreA,b:g.scoreB}});return rows;}
   function chartOptions(){return {responsive:true,maintainAspectRatio:true,plugins:{legend:{labels:{color:'#475569'}}},scales:{x:{title:{display:true,text:'回合數',color:'#475569'},ticks:{color:'#64748b'},grid:{color:'#e2ece7'}},y:{beginAtZero:true,ticks:{color:'#64748b'},grid:{color:'#e2ece7'}}}}}
-  function chartData(row){const t=row?.trajectory||[{a:0,b:0}];return {labels:t.map((_,i)=>i),datasets:[{label:byId('labelA')?.textContent||'A 方',data:t.map(p=>p.a),borderColor:'#10B981',backgroundColor:'#10B98122',tension:.25,pointRadius:1},{label:byId('labelB')?.textContent||'B 方',data:t.map(p=>p.b),borderColor:'#3b82f6',backgroundColor:'#3b82f622',tension:.25,pointRadius:1}]}}
-  function reportData(sets,nameA,nameB){const paletteA=['#059669','#16a34a','#0f766e','#65a30d','#047857'],paletteB=['#2563eb','#7c3aed','#0891b2','#4f46e5','#0369a1'];const datasets=[];(sets||[]).forEach((s,i)=>{const t=s.trajectory||[];datasets.push({label:`第 ${i+1} 局 · ${nameA}`,data:t.map(p=>p.a),borderColor:paletteA[i%paletteA.length],tension:.22,pointRadius:1});datasets.push({label:`第 ${i+1} 局 · ${nameB}`,data:t.map(p=>p.b),borderColor:paletteB[i%paletteB.length],tension:.22,pointRadius:1})});return {labels:Array.from({length:Math.max(1,...(sets||[]).map(s=>(s.trajectory||[]).length))},(_,i)=>i),datasets}}
+  function chartData(row,nameA=byId('labelA')?.textContent||'A 方',nameB=byId('labelB')?.textContent||'B 方'){const t=row?.trajectory||[{a:0,b:0}];return {labels:t.map((_,i)=>i),datasets:[{label:nameA,data:t.map(p=>p.a),borderColor:'#10B981',backgroundColor:'#10B98122',tension:.25,pointRadius:1},{label:nameB,data:t.map(p=>p.b),borderColor:'#3b82f6',backgroundColor:'#3b82f622',tension:.25,pointRadius:1}]}}
   function redrawGraph(){const canvas=byId('scoreChart');if(!state.game||!canvas||!window.Chart)return;const rows=setTrajectories(),select=byId('chartGame');let n=Number(select?.value||state.game.gameNo);if(select&&rows.length&&!$(`option[value="${n}"]`,select)){select.insertAdjacentHTML('beforeend',`<option value="${n}">第 ${n} 局</option>`)}const row=rows.find(x=>x.number===n)||rows.at(-1);try{if(state.chart)state.chart.destroy();state.chart=new Chart(canvas,{type:'line',data:chartData(row),options:chartOptions()});renderReportChart()}catch(err){console.error('圖表更新失敗',err)}}
-  function updateReport(){const g=state.game;if(!g)return;const scores=g.completedSets.map((s,i)=>`第${i+1}局 ${s.a}:${s.b}`).join('　')||`第${g.gameNo}局 ${g.scoreA}:${g.scoreB}`;const winner=g.matchWinner?`🏆 ${g.matchWinner==='A'?byId('labelA')?.textContent:byId('labelB')?.textContent} 獲勝`:'';const report=byId('reportContent');if(report)report.innerHTML=`<h3>${esc(byId('labelA')?.textContent)}　VS　${esc(byId('labelB')?.textContent)}</h3><p>${esc(state.format?.name)} · ${esc(state.format?.matchType)} · ${scores}</p><p>${winner}　${fmt(state.elapsed)}　${new Date().toLocaleString('zh-TW')}</p>`;}
-  function renderReportChart(){const canvas=byId('reportChart');if(!canvas||!window.Chart||!state.game)return;const rows=setTrajectories();try{if(state.reportChart)state.reportChart.destroy();state.reportChart=new Chart(canvas,{type:'line',data:reportData(rows,byId('labelA')?.textContent||'A 方',byId('labelB')?.textContent||'B 方'),options:chartOptions()})}catch(err){console.error('戰報圖表更新失敗',err)}}
+  function reportSummaryHtml({nameA,nameB,setsA,setsB,ruleset,matchType,scores,duration,date,winner}){const scoreText=scores.map((s,i)=>`第${i+1}局 ${s.a}:${s.b}`).join('｜')||'比賽進行中';return `<p class="eyebrow">羽你約苗栗</p><h2>・賽後戰報</h2><h3 class="report-final-score">${esc(nameA)} <b>${setsA} : ${setsB}</b> ${esc(nameB)}${winner?`<span class="report-winner">🏆 ${esc(winner)} 獲勝</span>`:''}</h3><p class="report-rules">${esc(ruleset)}・${esc(matchType)}</p><p class="report-set-scores">${scoreText}</p><p class="report-meta">總耗時 ${fmt(duration)}　｜　${esc(date)}</p>`;}
+  function updateReport(){const g=state.game;if(!g)return;const report=byId('reportContent');if(!report)return;const scores=g.completedSets.map(s=>({a:s.a,b:s.b}));if(!g.matchOver&&!g.setLocked)scores.push({a:g.scoreA,b:g.scoreB});report.innerHTML=reportSummaryHtml({nameA:byId('labelA')?.textContent||'A 方',nameB:byId('labelB')?.textContent||'B 方',setsA:g.setsA,setsB:g.setsB,ruleset:state.format?.name==='2027 國際賽標準制｜BWF 3×15'?'2027 國際賽標準制 | BWF 3×15':state.format?.name,matchType:state.format?.matchType,scores,duration:state.elapsed,date:new Date().toLocaleString('zh-TW'),winner:g.matchOver?(g.matchWinner==='A'?byId('labelA')?.textContent:byId('labelB')?.textContent):''});}
+  function renderReportCharts(rows,nameA=byId('labelA')?.textContent||'A 方',nameB=byId('labelB')?.textContent||'B 方'){
+    const wrap=byId('reportGraphs');if(!wrap)return;state.reportCharts.forEach(chart=>chart.destroy());state.reportCharts=[];
+    wrap.innerHTML=(rows||[]).map((row,i)=>`<section class="report-graph-card"><h3>第 ${row.number||i+1} 局分數走向（${row.final?.a??row.trajectory?.at(-1)?.a??0}:${row.final?.b??row.trajectory?.at(-1)?.b??0}）</h3><div class="report-graph-canvas"><canvas id="report-set-chart-${i+1}"></canvas></div></section>`).join('');
+    if(!window.Chart)return;
+    (rows||[]).forEach((row,i)=>{const canvas=byId(`report-set-chart-${i+1}`);if(!canvas)return;try{state.reportCharts.push(new Chart(canvas,{type:'line',data:chartData(row,nameA,nameB),options:{...chartOptions(),animation:false,maintainAspectRatio:false}}))}catch(err){console.error('戰報單局圖表繪製失敗',err)}});
+  }
+  function renderReportChart(){renderReportCharts(setTrajectories())}
   function refreshReport(){updateReport();renderReportChart()}
 
   function bindAuth(){
@@ -163,8 +192,8 @@
   }
   function drawHistory(id){const r=state.history.find(x=>String(x.id)===String(id)),container=byId(`hist-${id}`);if(!r||!container||!window.Chart)return;container.innerHTML='';(r.points||[]).forEach((trajectory,i)=>{const canvas=document.createElement('canvas');canvas.className='history-chart';container.append(canvas);const old=state.historyCharts.get(`${id}-${i}`);if(old)old.destroy();const data={labels:trajectory.map((_,n)=>n),datasets:[{label:r.team_a,data:trajectory.map(p=>p.a),borderColor:'#10B981',tension:.25},{label:r.team_b,data:trajectory.map(p=>p.b),borderColor:'#3b82f6',tension:.25}]};state.historyCharts.set(`${id}-${i}`,new Chart(canvas,{type:'line',data,options:chartOptions()}))})}
   async function saveMatch(){if(!state.user){byId('authDialog')?.showModal();return}const g=state.game;if(!g)return;const scores=g.completedSets.map(s=>({a:s.a,b:s.b}));if(!g.matchOver&&!g.setLocked)scores.push({a:g.scoreA,b:g.scoreB});const points=g.completedSets.map(s=>s.trajectory);if(!g.matchOver&&!g.setLocked)points.push(g.trajectory);try{await api('/api/matches',{method:'POST',body:JSON.stringify({ruleset:`${state.format.name} · BO${state.format.bestOf}${g.matchOver?' · 比賽結束':''}`,match_type:state.format.matchType,team_a:byId('labelA')?.textContent,team_b:byId('labelB')?.textContent,scores,duration_seconds:state.elapsed,points})});alert('戰績已保存到你的歷史紀錄。')}catch(e){alert(e.message)}}
-  async function downloadReport(){const card=byId('reportCard');if(!card||!window.html2canvas){alert('戰報圖卡元件尚未載入');return}refreshReport();await new Promise(resolve=>setTimeout(resolve,80));const canvas=await html2canvas(card,{backgroundColor:'#FFFFFF',scale:2});const a=document.createElement('a');a.download='羽你約苗栗-羽球戰報.png';a.href=canvas.toDataURL('image/png');a.click()}
-  async function downloadHistory(id){const r=state.history.find(x=>String(x.id)===String(id));if(!r)return;const card=byId('reportCard'),content=byId('reportContent'),canvasEl=byId('reportChart');if(!card||!content||!canvasEl||!window.html2canvas)return;const prior=content.innerHTML;const winsA=(r.scores||[]).filter(s=>s.a>s.b).length,winsB=(r.scores||[]).filter(s=>s.b>s.a).length;const champ=r.ruleset.includes('比賽結束')?(winsA>winsB?r.team_a:r.team_b):'';content.innerHTML=`<h3>${esc(r.team_a)}　VS　${esc(r.team_b)}</h3><p>${esc(r.ruleset)} · ${esc(r.match_type)} · ${(r.scores||[]).map((s,i)=>`第${i+1}局 ${s.a}:${s.b}`).join('　')}</p><p>${champ?`🏆 ${esc(champ)} 獲勝　·　`:''}${new Date(r.created_at).toLocaleString('zh-TW')}　${fmt(r.duration_seconds)}</p>`;if(state.reportChart){state.reportChart.destroy();state.reportChart=null}canvasEl.classList.remove('hidden');let historicalChart=null;try{if(window.Chart)historicalChart=new Chart(canvasEl,{type:'line',data:reportData((r.points||[]).map(trajectory=>({trajectory})),r.team_a,r.team_b),options:chartOptions()});await new Promise(resolve=>setTimeout(resolve,80));const image=await html2canvas(card,{backgroundColor:'#FFFFFF',scale:2});const a=document.createElement('a');a.download='羽你約苗栗-歷史戰報.png';a.href=image.toDataURL('image/png');a.click()}finally{if(historicalChart)historicalChart.destroy();content.innerHTML=prior;refreshReport()}}
+  async function downloadReport(){const card=byId('battle-report-card');if(!card||!window.html2canvas){alert('戰報圖卡元件尚未載入');return}refreshReport();await new Promise(resolve=>setTimeout(resolve,80));const canvas=await html2canvas(card,{backgroundColor:'#FFFFFF',scale:2});const a=document.createElement('a');a.download='羽你約苗栗-羽球戰報.png';a.href=canvas.toDataURL('image/png');a.click()}
+  async function downloadHistory(id){const r=state.history.find(x=>String(x.id)===String(id));if(!r)return;const card=byId('battle-report-card'),content=byId('reportContent');if(!card||!content||!window.html2canvas)return;const scores=r.scores||[],winsA=scores.filter(s=>s.a>s.b).length,winsB=scores.filter(s=>s.b>s.a).length,complete=r.ruleset.includes('比賽結束'),champ=complete?(winsA>winsB?r.team_a:r.team_b):'';content.innerHTML=reportSummaryHtml({nameA:r.team_a,nameB:r.team_b,setsA:winsA,setsB:winsB,ruleset:r.ruleset.replace(' · 比賽結束',''),matchType:r.match_type,scores,duration:r.duration_seconds,date:new Date(r.created_at).toLocaleString('zh-TW'),winner:champ});const rows=(r.points||[]).map((trajectory,i)=>({number:i+1,trajectory,final:scores[i]}));renderReportCharts(rows,r.team_a,r.team_b);try{await new Promise(resolve=>setTimeout(resolve,80));const image=await html2canvas(card,{backgroundColor:'#FFFFFF',scale:2});const a=document.createElement('a');a.download='羽你約苗栗-歷史戰報.png';a.href=image.toDataURL('image/png');a.click()}finally{refreshReport()}}
 
   window.checkSetWinner=checkSetWinner;
   window.getPointLabel=getPointLabel;
