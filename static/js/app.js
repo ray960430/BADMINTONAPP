@@ -6,7 +6,7 @@
   const safeText = (id, value) => { const el=byId(id); if(el) el.textContent=value; };
   const safeToggle = (id, name, value) => { const el=byId(id); if(el) el.classList.toggle(name,value); };
   const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const state = { districts:[], categories:[], venues:[], user:null, favoriteIds:new Set(), format:null, game:null, chart:null, reportCharts:[], history:[], timer:null, elapsed:0, running:false, serve:null, locked:false, historyCharts:new Map() };
+  const state = { districts:[], categories:[], venues:[], user:null, favoriteIds:new Set(), format:null, game:null, chart:null, reportCharts:[], history:[], timer:null, coinTimer:null, elapsed:0, running:false, serve:null, locked:false, historyCharts:new Map() };
   const api = async (url, options={}) => { const r=await fetch(url,{headers:{'Content-Type':'application/json'},...options}); const d=await r.json(); if(!r.ok) throw Error(d.error||'服務暫時無法使用'); return d; };
   const fmt = n => `${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;
 
@@ -33,8 +33,9 @@
     if(ruleset)ruleset.onchange=()=>safeToggle('customOptions','hidden',ruleset.value!=='custom');
     if(target)target.onchange=updateCaps;
     if(deuce)deuce.onchange=()=>safeToggle('capWrap','hidden',!deuce.checked);
-    const matchType=byId('matchType');if(matchType)matchType.onchange=()=>safeToggle('doublesNames','hidden',matchType.value!=='雙打');
+    const matchType=byId('matchType');if(matchType)matchType.onchange=()=>{updateSetupPlayerInputs();clearTimeout(state.coinTimer);const coin=byId('coin');if(coin)coin.classList.remove('flipping');state.locked=false;state.serve=null;const start=byId('startMatch');if(start)start.disabled=true;safeToggle('lockServe','hidden',true);safeText('coinResult','賽事形式已更新，請決定先發方。')};
     updateCaps();bindSetup();bindScore();bindAuth();
+    updateSetupPlayerInputs();
   }
   async function loadVenues(){
     const p=new URLSearchParams();state.districts.forEach(x=>p.append('districts',x));state.categories.forEach(x=>p.append('categories',x));
@@ -48,14 +49,19 @@
   async function favorite(id){if(!state.user){const dlg=byId('authDialog');if(dlg)dlg.showModal();return}try{const r=await api('/api/favorites',{method:'POST',body:JSON.stringify({venue_id:id})});r.saved?state.favoriteIds.add(id):state.favoriteIds.delete(id);await loadVenues()}catch(e){alert(e.message)}}
 
   function bindSetup(){
-    const coin=byId('coin');if(coin)coin.onclick=()=>{const names=[byId('teamA')?.value||'A 方',byId('teamB')?.value||'B 方'],winner=Math.random()<.5?0:1;state.locked=false;const start=byId('startMatch');if(start)start.disabled=true;safeText('coinResult','硬幣翻轉中…');coin.classList.add('flipping');setTimeout(()=>{coin.classList.remove('flipping');state.serve=winner?'B':'A';safeText('coinResult',`${names[winner]} 獲得先發選擇`);safeText('lockServe',`確定由 ${names[winner]} 先發球`);safeToggle('lockServe','hidden',false)},850)};
-    ['A','B'].forEach(side=>{const btn=byId(`serve${side}`);if(btn)btn.onclick=()=>{state.serve=side;state.locked=false;const start=byId('startMatch');if(start)start.disabled=true;const team=byId(side==='A'?'teamA':'teamB');safeText('coinResult',`${team?.value||side+' 方'} 確定先發`);safeText('lockServe','確定由此方先發球');safeToggle('lockServe','hidden',false)}});
-    const lock=byId('lockServe');if(lock)lock.onclick=()=>{state.locked=true;const start=byId('startMatch');if(start)start.disabled=false;safeText('coinResult',`${byId('coinResult')?.textContent||''} ✓ 已確認`)};
+    const requireNames=()=>{if(setupNamesComplete())return true;alert('請先填寫雙方隊名與目前賽事形式所需的球員暱稱。');return false};
+    const coin=byId('coin');if(coin)coin.onclick=()=>{if(!requireNames())return;clearTimeout(state.coinTimer);const names=[byId('teamA')?.value||'A 方',byId('teamB')?.value||'B 方'],winner=Math.random()<.5?0:1;state.serve=null;state.locked=false;const start=byId('startMatch');if(start)start.disabled=true;safeToggle('lockServe','hidden',true);safeText('coinResult','硬幣翻轉中…');coin.classList.add('flipping');state.coinTimer=setTimeout(()=>{coin.classList.remove('flipping');state.serve=winner?'B':'A';safeText('coinResult',`${names[winner]} 獲得先發選擇`);safeText('lockServe',`確定由 ${names[winner]} 先發球`);safeToggle('lockServe','hidden',false)},850)};
+    ['A','B'].forEach(side=>{const btn=byId(`serve${side}`);if(btn)btn.onclick=()=>{if(!requireNames())return;clearTimeout(state.coinTimer);const coin=byId('coin');if(coin)coin.classList.remove('flipping');state.serve=side;state.locked=false;const start=byId('startMatch');if(start)start.disabled=true;const team=byId(side==='A'?'teamA':'teamB');safeText('coinResult',`${team?.value||side+' 方'} 確定先發`);safeText('lockServe','確定由此方先發球');safeToggle('lockServe','hidden',false)}});
+    const lock=byId('lockServe');if(lock)lock.onclick=()=>{if(!requireNames()||!state.serve)return;state.locked=true;const start=byId('startMatch');if(start)start.disabled=false;safeText('coinResult',`${byId('coinResult')?.textContent||''} ✓ 已確認`)};
+    ['teamA','teamB','playerA1','playerA2','playerB1','playerB2'].forEach(id=>{const input=byId(id);if(input)input.addEventListener('input',()=>{state.locked=false;const start=byId('startMatch');if(start)start.disabled=true;state.serve=null;clearTimeout(state.coinTimer);const coin=byId('coin');if(coin)coin.classList.remove('flipping');safeToggle('lockServe','hidden',true);safeText('coinResult','名稱已更新，請重新決定先發方。')})});
     const start=byId('startMatch');if(start)start.onclick=startMatch;
   }
+  function setupNamesComplete(){const mode=byId('matchType')?.value||'單打';const required=['teamA','teamB',...(mode==='雙打'?['playerA1','playerA2','playerB1','playerB2']:['playerA2','playerB2'])];return required.every(id=>Boolean(byId(id)?.value?.trim()))}
+  function updateSetupPlayerInputs(){const doubles=byId('matchType')?.value==='雙打';$$('.setup-player-slot.doubles-slot').forEach(el=>el.classList.toggle('hidden',!doubles));const court=$('.setup-court');if(court){court.classList.toggle('doubles',doubles);court.classList.toggle('singles',!doubles)}}
   function updateCaps(){const target=byId('target'),cap=byId('cap');if(!target||!cap)return;const t=Number(target.value);cap.innerHTML=Array.from({length:Math.max(0,30-t)},(_,i)=>{const m=t+1+i;return `<option value="${m}">${m} 分 (${m}:${m-1})</option>`}).join('');cap.value=String(Math.min(30,t+7));}
   function startMatch(){
     if(!state.locked||!state.serve)return;
+    if(!setupNamesComplete()){alert('請先填妥隊名與站位球員暱稱，再決定先發方。');state.locked=false;const start=byId('startMatch');if(start)start.disabled=true;return}
     const bwf=byId('ruleset')?.value==='bwf',customBest=Number(byId('bestOf')?.value||3);
     state.format={name:bwf?'2027 國際賽標準制｜BWF 3×15':'彈性計分模式',target:bwf?15:Number(byId('target')?.value||21),targetScore:bwf?15:Number(byId('target')?.value||21),cap:bwf?21:Number(byId('cap')?.value||30),deuce:bwf?true:Boolean(byId('deuce')?.checked),bestOf:bwf?3:customBest,totalSets:bwf?3:customBest,enableMidSetSwitch:bwf?true:Boolean(byId('midSetSwitch')?.checked),matchType:byId('matchType')?.value||'單打'};
     const teamA=byId('teamA')?.value||'A 方',teamB=byId('teamB')?.value||'B 方';
@@ -139,6 +145,7 @@
       const courtSide=zone==='even'?'right':'left',player=g.playerPositions?.[team]?.[courtSide]||teamName;
       $$('.service-box',half).forEach(box=>{
         const active=box.dataset.zone===zone;box.classList.toggle('serve-active',active&&isServer);box.classList.toggle('receive-active',active&&!isServer);
+        const boxSide=box.dataset.zone==='even'?'right':'left',boxPlayer=(state.format?.matchType==='雙打'||box.dataset.zone==='even')?(g.playerPositions?.[team]?.[boxSide]||''):'';let playerName=$('.court-player-name',box);if(boxPlayer){if(!playerName){playerName=document.createElement('span');playerName.className='court-player-name';box.append(playerName)}playerName.textContent=boxPlayer}else if(playerName)playerName.remove();
         let roleLabel=$('.role-label',box);if(active){if(!roleLabel){roleLabel=document.createElement('span');roleLabel.className='role-label';box.append(roleLabel)}roleLabel.textContent=state.format?.matchType==='雙打'?(isServer?`🏸 ${zoneLabel}發球・${player}`:`🛡️ ${zoneLabel}接發球・${player}`):(isServer?`🏸 發球方・${teamName}`:`🛡️ 接發球方・${teamName}`)}else if(roleLabel)roleLabel.remove();
       });
     }
@@ -151,7 +158,7 @@
     if(undo)undo.onclick=()=>{const g=state.game,s=g?.undoStack.pop();if(s)restoreSnapshot(s)};
     const timerToggle=byId('timerToggle');if(timerToggle)timerToggle.onclick=()=>{if(!state.game||state.game.matchOver)return;state.running=!state.running;timerToggle.textContent=state.running?'暫停':'開始計時';if(state.running)state.timer=setInterval(()=>{state.elapsed++;safeText('timer',fmt(state.elapsed));updateReport()},1000);else clearInterval(state.timer)};
     const reset=byId('timerReset');if(reset)reset.onclick=()=>{state.elapsed=0;safeText('timer','00:00');updateReport()};
-    const fresh=byId('newMatch');if(fresh)fresh.onclick=()=>{clearInterval(state.timer);state.running=false;safeToggle('game','hidden',true);safeToggle('setup','hidden',false);state.locked=false;const start=byId('startMatch');if(start)start.disabled=true};
+    const fresh=byId('newMatch');if(fresh)fresh.onclick=()=>{clearInterval(state.timer);clearTimeout(state.coinTimer);state.running=false;const coin=byId('coin');if(coin)coin.classList.remove('flipping');safeToggle('game','hidden',true);safeToggle('setup','hidden',false);state.locked=false;state.serve=null;const start=byId('startMatch');if(start)start.disabled=true;safeToggle('lockServe','hidden',true);safeText('coinResult','請確認隊名與球員位置後，重新決定先發方。')};
     const chartGame=byId('chartGame');if(chartGame)chartGame.onchange=redrawGraph;
     const confirmSwitch=byId('confirmMidSetSwitch'),switchDialog=byId('midSetSwitchDialog');if(switchDialog)switchDialog.addEventListener('cancel',e=>e.preventDefault());if(confirmSwitch)confirmSwitch.onclick=()=>{const g=state.game,modal=byId('midSetSwitchDialog');if(!g||!g.midSwitchPending)return;g.isSidesSwapped=!g.isSidesSwapped;g.hasSwitchedMidSet=true;g.midSwitchPending=false;if(modal)modal.close();safeText('matchMessage','決勝局已交換場地，請繼續下半場比賽。');drawCourt();renderScore();redrawGraph()};
     const save=byId('saveMatch');if(save)save.onclick=saveMatch;
