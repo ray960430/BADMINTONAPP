@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from flask import Flask, jsonify, render_template, request, session
+from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -84,6 +85,23 @@ def get_user_records(user_id):
 
 def _json_body():
     return request.get_json(silent=True) or {}
+
+
+@app.errorhandler(HTTPException)
+def handle_http_error(error):
+    """Keep errors from API endpoints in the same JSON format as API responses."""
+    if request.path.startswith("/api/"):
+        return jsonify({"error": error.description}), error.code
+    return error
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_error(error):
+    """Avoid returning Flask's HTML error page to JSON API callers."""
+    app.logger.exception("Unhandled request error", exc_info=error)
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "伺服器暫時無法完成此操作，請稍後重試。"}), 500
+    return "伺服器發生錯誤，請稍後重試。", 500
 
 
 @app.get("/api/meta")

@@ -7,7 +7,22 @@
   const safeToggle = (id, name, value) => { const el=byId(id); if(el) el.classList.toggle(name,value); };
   const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const state = { districts:[], categories:[], venues:[], user:null, favoriteIds:new Set(), format:null, game:null, chart:null, reportCharts:[], history:[], timer:null, coinTimer:null, elapsed:0, running:false, serve:null, locked:false, historyCharts:new Map() };
-  const api = async (url, options={}) => { const r=await fetch(url,{headers:{'Content-Type':'application/json'},...options}); const d=await r.json(); if(!r.ok) throw Error(d.error||'服務暫時無法使用'); return d; };
+  const api = async (url, options={}) => {
+    const r = await fetch(url, {headers:{'Content-Type':'application/json'}, ...options});
+    const contentType = r.headers.get('content-type') || '';
+    let d;
+    if (contentType.includes('application/json')) {
+      try { d = await r.json(); }
+      catch { throw Error(`伺服器回傳的 JSON 格式無法讀取（HTTP ${r.status}）。請稍後重試。`); }
+    } else {
+      const body = await r.text();
+      if (!r.ok) throw Error(`伺服器發生錯誤（HTTP ${r.status}），未收到 JSON 回應。請確認 Render 部署狀態後重試。`);
+      console.error('Expected JSON API response:', url, body.slice(0, 300));
+      throw Error('伺服器回傳非 JSON 資料，請重新整理頁面；若持續發生，請確認 Render 部署版本。');
+    }
+    if(!r.ok) throw Error(d?.error || `服務暫時無法使用（HTTP ${r.status}）`);
+    return d;
+  };
   const fmt = n => `${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;
 
   function switchTab(name){ $$('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name)); $$('.panel').forEach(p=>p.classList.toggle('active',p.id===`panel-${name}`)); if(name==='account')renderAccount(); const tabs=$('.tabs'); if(tabs)window.scrollTo({top:tabs.offsetTop-12,behavior:'smooth'}); }
