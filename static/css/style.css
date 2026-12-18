@@ -34,10 +34,21 @@
 .court-map .court-net-line{stroke:#526b5e;stroke-width:2.4}
 .court-map .court-serve-highlight{fill:#10B981;fill-opacity:.88;stroke:#047857;stroke-width:1.5}
 .court-map .court-receive-highlight{fill:#A7F3D0;fill-opacity:.9;stroke:#047857;stroke-width:1.5}
-.court-map .court-half{z-index:3;height:100%;min-height:0;background:transparent}
+.court-map .court-half{position:absolute;top:0;bottom:0;left:0;z-index:3;display:block;width:50%;height:100%;min-height:0;padding:0;background:transparent}
+.court-map #courtRight,.court-map #setupCourtRight{left:50%;right:auto}
 .court-map .court-half.serving{background:transparent}
-.court-map .court-half>span{position:relative;z-index:3;color:#334155;font-weight:700;text-shadow:0 1px 2px #fff}
-.court-map .service-box{position:relative;z-index:3;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;overflow:hidden;padding:4px 6px;background:transparent;border:0;border-radius:0;color:#334155;text-align:center}
+.court-map .court-half>span{position:absolute;top:2.8%;left:0;width:100%;z-index:3;color:#334155;font-weight:700;text-align:center;text-shadow:0 1px 2px #fff}
+.court-map .court-half .service-box{position:absolute;left:6.667%;width:93.333%;z-index:3;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;overflow:hidden;padding:4px 6px;background:transparent;border:0;border-radius:0;color:#334155;text-align:center}
+.court-map #courtRight .service-box,.court-map #setupCourtRight .service-box{left:0}
+.court-map #courtLeft .service-box.odd,.court-map #setupCourtLeft .service-box.odd,.court-map #courtRight .service-box.even,.court-map #setupCourtRight .service-box.even{top:12.857%;height:37.143%}
+.court-map #courtLeft .service-box.even,.court-map #setupCourtLeft .service-box.even,.court-map #courtRight .service-box.odd,.court-map #setupCourtRight .service-box.odd{top:50%;height:37.143%}
+.court-map.singles #courtLeft .service-box.odd,.court-map.singles #setupCourtLeft .service-box.odd,.court-map.singles #courtRight .service-box.even,.court-map.singles #setupCourtRight .service-box.even{top:18.571%;height:31.429%}
+.court-map.singles #courtLeft .service-box.even,.court-map.singles #setupCourtLeft .service-box.even,.court-map.singles #courtRight .service-box.odd,.court-map.singles #setupCourtRight .service-box.odd{top:50%;height:31.429%}
+.court-map .service-box.serve-active .role-label,.court-map .service-box.receive-active .role-label{position:absolute;top:50%;left:0;transform:translateY(-50%);width:100%}
+.court-map.singles #courtLeft .service-box.serve-active .role-label,.court-map.singles #courtLeft .service-box.receive-active .role-label,.court-map.singles #setupCourtLeft .service-box.serve-active .role-label,.court-map.singles #setupCourtLeft .service-box.receive-active .role-label{left:0;width:70.357%}
+.court-map.doubles #courtLeft .service-box.serve-active .role-label,.court-map.doubles #courtLeft .service-box.receive-active .role-label,.court-map.doubles #setupCourtLeft .service-box.serve-active .role-label,.court-map.doubles #setupCourtLeft .service-box.receive-active .role-label{left:6.429%;width:63.929%}
+.court-map #courtRight .service-box.serve-active .role-label,.court-map #courtRight .service-box.receive-active .role-label,.court-map #setupCourtRight .service-box.serve-active .role-label,.court-map #setupCourtRight .service-box.receive-active .role-label{left:29.643%;width:70.357%}
+.court-map.doubles #courtRight .service-box.serve-active .role-label,.court-map.doubles #courtRight .service-box.receive-active .role-label,.court-map.doubles #setupCourtRight .service-box.serve-active .role-label,.court-map.doubles #setupCourtRight .service-box.receive-active .role-label{width:63.929%}
 .court-map .service-box.serve-active,.court-map .service-box.receive-active{background:transparent;border:0;box-shadow:none}
 .court-map .service-box.serve-active .role-label{color:#fff}
 .court-map .service-box.receive-active .role-label{color:#064e3b}
