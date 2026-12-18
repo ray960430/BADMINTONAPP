@@ -80,7 +80,8 @@
     const bwf=byId('ruleset')?.value==='bwf',customBest=Number(byId('bestOf')?.value||3);
     state.format={name:bwf?'2027 國際賽標準制｜BWF 3×15':'彈性計分模式',target:bwf?15:Number(byId('target')?.value||21),targetScore:bwf?15:Number(byId('target')?.value||21),cap:bwf?21:Number(byId('cap')?.value||30),deuce:bwf?true:Boolean(byId('deuce')?.checked),bestOf:bwf?3:customBest,totalSets:bwf?3:customBest,enableMidSetSwitch:bwf?true:Boolean(byId('midSetSwitch')?.checked),matchType:byId('matchType')?.value||'單打'};
     const teamA=byId('teamA')?.value||'A 方',teamB=byId('teamB')?.value||'B 方';
-    state.game={scoreA:0,scoreB:0,setsA:0,setsB:0,gameNo:1,serving:state.serve,completedSets:[],trajectory:[{a:0,b:0}],undoStack:[],setLocked:false,matchOver:false,matchWinner:null,isSidesSwapped:false,hasSwitchedMidSet:false,midSwitchPending:false,playerPositions:{A:{left:byId('playerA1')?.value||`${teamA} 隊員 1`,right:byId('playerA2')?.value||`${teamA} 隊員 2`},B:{left:byId('playerB1')?.value||`${teamB} 隊員 1`,right:byId('playerB2')?.value||`${teamB} 隊員 2`}}};
+    const singles=state.format.matchType==='單打';
+    state.game={scoreA:0,scoreB:0,setsA:0,setsB:0,gameNo:1,serving:state.serve,completedSets:[],trajectory:[{a:0,b:0}],undoStack:[],setLocked:false,matchOver:false,matchWinner:null,isSidesSwapped:false,hasSwitchedMidSet:false,midSwitchPending:false,playerPositions:{A:{left:singles?'':(byId('playerA1')?.value||`${teamA} 隊員 1`),right:byId('playerA2')?.value||(singles?teamA:`${teamA} 隊員 2`)},B:{left:singles?'':(byId('playerB1')?.value||`${teamB} 隊員 1`),right:byId('playerB2')?.value||(singles?teamB:`${teamB} 隊員 2`)}}};
     state.elapsed=0;state.running=false;clearInterval(state.timer);safeText('timer','00:00');safeText('timerToggle','開始計時');
     safeToggle('setup','hidden',true);safeToggle('game','hidden',false);safeText('gameBadge',state.format.name);safeText('labelA',byId('teamA')?.value||'A 方');safeText('labelB',byId('teamB')?.value||'B 方');
     const chartGame=byId('chartGame');if(chartGame)chartGame.innerHTML=Array.from({length:state.format.bestOf},(_,i)=>`<option value="${i+1}">第 ${i+1} 局</option>`).join('');
@@ -143,6 +144,11 @@
   function beginNextSet(){const g=state.game;if(!g||!g.setLocked||g.matchOver)return;g.gameNo++;g.scoreA=0;g.scoreB=0;g.trajectory=[{a:0,b:0}];g.setLocked=false;g.isSidesSwapped=!g.isSidesSwapped;g.hasSwitchedMidSet=false;g.midSwitchPending=false;g.serving=g.completedSets.at(-1)?.winner||g.serving;const select=byId('chartGame');if(select)select.value=String(g.gameNo);safeToggle('nextSetWrap','hidden',true);safeText('matchMessage',`第 ${g.gameNo} 局開始！已交換場地。`);drawCourt();renderScore();redrawGraph();}
 
   function drawCourt(){const g=state.game;if(!g)return;const map=$('#game .court-map'),teams=$('.teams-score');const leftTeam=g.isSidesSwapped?'B':'A',rightTeam=g.isSidesSwapped?'A':'B';safeText('courtLabelLeft',`${leftTeam} 方面向球網`);safeText('courtLabelRight',`${rightTeam} 方面向球網`);if(map){map.classList.toggle('switched',g.isSidesSwapped);map.classList.toggle('singles',state.format?.matchType==='單打');map.classList.toggle('doubles',state.format?.matchType==='雙打')}if(teams)teams.classList.toggle('switched',g.isSidesSwapped);}
+  function setRoleLabel(box,title,name){
+    let label=$('.role-label',box);if(!label){label=document.createElement('span');label.className='role-label';box.append(label)}
+    if(label.children.length!==2){const titleLine=document.createElement('span'),nameLine=document.createElement('span');titleLine.className='role-title';nameLine.className='role-name';label.replaceChildren(titleLine,nameLine)}
+    label.children[0].textContent=title;label.children[1].textContent=name;
+  }
   function setCourtHighlight(map, selector, half, zone, mode){
     const rect=map?.querySelector(selector);if(!rect)return;
     const single=mode==='單打',left=half==='left';
@@ -168,18 +174,19 @@
     for(const halfInfo of physicalHalves){
       const half=byId(halfInfo.id);if(!half)continue;
       const team=halfInfo.team,zone=serviceZone,zoneLabel=zone==='even'?'右位':'左位';
+      const singles=state.format?.matchType==='單打';
       const isServer=team===g.serving,role=isServer?'serve-active':'receive-active';
       half.classList.toggle('serving',isServer);
       const teamName=byId(team==='A'?'labelA':'labelB')?.textContent||`${team} 方`;
       $$('.service-box',half).forEach(box=>{
         const active=box.dataset.zone===zone;box.classList.toggle('serve-active',active&&isServer);box.classList.toggle('receive-active',active&&!isServer);
-        const boxSide=box.dataset.zone==='even'?'right':'left',boxPlayer=(state.format?.matchType==='雙打'||box.dataset.zone==='even')?(g.playerPositions?.[team]?.[boxSide]||''):'';
+        const boxSide=box.dataset.zone==='even'?'right':'left',boxPlayer=singles?(box.dataset.zone==='even'?(g.playerPositions?.[team]?.right||teamName):''):(g.playerPositions?.[team]?.[boxSide]||`${teamName} 隊員 ${boxSide==='left'?1:2}`);
         let playerName=$('.court-player-name',box),roleLabel=$('.role-label',box);
         if(active){
           if(playerName)playerName.remove();
-          if(!roleLabel){roleLabel=document.createElement('span');roleLabel.className='role-label';box.append(roleLabel)}
-          const player=g.playerPositions?.[team]?.[boxSide]||teamName;
-          roleLabel.textContent=isServer?`🏸 ${zoneLabel}發球・${player}`:`🛡️ ${zoneLabel}接發球・${player}`;
+          const player=singles?(g.playerPositions?.[team]?.right||teamName):(g.playerPositions?.[team]?.[boxSide]||`${teamName} 隊員 ${boxSide==='left'?1:2}`);
+          const title=singles?(isServer?'🏸 發球方':'🛡️ 接發球方'):(isServer?`🏸 ${zoneLabel}發球`:`🛡️ ${zoneLabel}接發球`);
+          setRoleLabel(box,title,player);
         }else{
           if(roleLabel)roleLabel.remove();
           if(boxPlayer){if(!playerName){playerName=document.createElement('span');playerName.className='court-player-name';box.append(playerName)}playerName.textContent=boxPlayer}
