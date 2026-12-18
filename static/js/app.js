@@ -189,7 +189,7 @@
           setRoleLabel(box,title,player);
         }else{
           if(roleLabel)roleLabel.remove();
-          if(boxPlayer){if(!playerName){playerName=document.createElement('span');playerName.className='court-player-name';box.append(playerName)}playerName.textContent=boxPlayer}
+          if(boxPlayer&&!singles){if(!playerName){playerName=document.createElement('span');playerName.className='court-player-name';box.append(playerName)}playerName.textContent=boxPlayer}
           else if(playerName)playerName.remove();
         }
       });

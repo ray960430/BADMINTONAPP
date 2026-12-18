@@ -34,7 +34,7 @@
 .court-map .court-net-line{stroke:#526b5e;stroke-width:2.4}
 .court-map .court-serve-highlight{fill:#10B981;fill-opacity:.88;stroke:#047857;stroke-width:1.5}
 .court-map .court-receive-highlight{fill:#A7F3D0;fill-opacity:.9;stroke:#047857;stroke-width:1.5}
-.court-map .court-half{z-index:3;background:transparent}
+.court-map .court-half{z-index:3;height:100%;min-height:0;background:transparent}
 .court-map .court-half.serving{background:transparent}
 .court-map .court-half>span{position:relative;z-index:3;color:#334155;font-weight:700;text-shadow:0 1px 2px #fff}
 .court-map .service-box{position:relative;z-index:3;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;overflow:hidden;padding:4px 6px;background:transparent;border:0;border-radius:0;color:#334155;text-align:center}
