@@ -43,5 +43,9 @@ API 預期回傳 HTTP 200，CSV 有 56 筆資料列。瀏覽器中可操作兩�
 3. 設定：
    - **Build Command**：`pip install -r requirements.txt`
    - **Start Command**：`gunicorn app:app`
-4. 設定 `SECRET_KEY` 為長且隨機的值。若要保留資料庫，新增持久化磁碟並將 `DATABASE_PATH` 設為磁碟中的 `badminton.db` 路徑。
+4. 設定 `SECRET_KEY` 為長且隨機的值。Render Free 的本機檔案系統會在重新部署、重啟或休眠後清除，且 Free Web Service 不支援持久化磁碟。若要保留免費方案，請使用外部 PostgreSQL：
+   - 建立 [Neon Free](https://neon.tech/) PostgreSQL 專案，複製 TLS/SSL 連線字串。
+   - 在 Render 的 **Environment** 設定 `DATABASE_URL`，值填入連線字串。這是秘密，請只存在 Render 環境變數，不要提交到 GitHub 或貼到聊天訊息。
+   - 重新部署後，程式會在 Neon 建立資料表。設定 `DATABASE_URL` 時會員帳號、密碼雜湊、收藏與戰績會存入該 Neon 專案；資料庫閒置縮放至零時資料仍保留。Free 方案目前每專案含 1 GB 儲存、每月 100 CU-hours 與 5 GB 對外傳輸；達到額度時資料庫可能暫停處理請求。
+   - Render 上現有 SQLite 資料不會自動搬到新的 Neon 資料庫；Neon 啟用後需要重新註冊帳號。若希望資料留在 Render 本機，則需升級到支援磁碟的付費方案，設定掛載路徑 `/var/data` 與 `DATABASE_PATH=/var/data/badminton.db`。
 5. 部署後檢查 `/` 與 `/api/venues`。
