@@ -171,11 +171,20 @@
       const isServer=team===g.serving,role=isServer?'serve-active':'receive-active';
       half.classList.toggle('serving',isServer);
       const teamName=byId(team==='A'?'labelA':'labelB')?.textContent||`${team} 方`;
-      const courtSide=zone==='even'?'right':'left',player=g.playerPositions?.[team]?.[courtSide]||teamName;
       $$('.service-box',half).forEach(box=>{
         const active=box.dataset.zone===zone;box.classList.toggle('serve-active',active&&isServer);box.classList.toggle('receive-active',active&&!isServer);
-        const boxSide=box.dataset.zone==='even'?'right':'left',boxPlayer=(state.format?.matchType==='雙打'||box.dataset.zone==='even')?(g.playerPositions?.[team]?.[boxSide]||''):'';let playerName=$('.court-player-name',box);if(boxPlayer){if(!playerName){playerName=document.createElement('span');playerName.className='court-player-name';box.append(playerName)}playerName.textContent=boxPlayer}else if(playerName)playerName.remove();
-        let roleLabel=$('.role-label',box);if(active){if(!roleLabel){roleLabel=document.createElement('span');roleLabel.className='role-label';box.append(roleLabel)}roleLabel.textContent=state.format?.matchType==='雙打'?(isServer?`🏸 ${zoneLabel}發球・${player}`:`🛡️ ${zoneLabel}接發球・${player}`):(isServer?`🏸 發球方・${teamName}`:`🛡️ 接發球方・${teamName}`)}else if(roleLabel)roleLabel.remove();
+        const boxSide=box.dataset.zone==='even'?'right':'left',boxPlayer=(state.format?.matchType==='雙打'||box.dataset.zone==='even')?(g.playerPositions?.[team]?.[boxSide]||''):'';
+        let playerName=$('.court-player-name',box),roleLabel=$('.role-label',box);
+        if(active){
+          if(playerName)playerName.remove();
+          if(!roleLabel){roleLabel=document.createElement('span');roleLabel.className='role-label';box.append(roleLabel)}
+          const player=g.playerPositions?.[team]?.[boxSide]||teamName;
+          roleLabel.textContent=isServer?`🏸 ${zoneLabel}發球・${player}`:`🛡️ ${zoneLabel}接發球・${player}`;
+        }else{
+          if(roleLabel)roleLabel.remove();
+          if(boxPlayer){if(!playerName){playerName=document.createElement('span');playerName.className='court-player-name';box.append(playerName)}playerName.textContent=boxPlayer}
+          else if(playerName)playerName.remove();
+        }
       });
     }
     const map=$('#game .court-map');if(map)paintCourtHighlights(map,g.serving===leftTeam?'left':'right',serviceZone,state.format?.matchType||'單打');
