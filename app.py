@@ -203,6 +203,24 @@ def login_api():
     return jsonify({"username": user["username"]})
 
 
+@app.post("/api/change-password")
+def change_password_api():
+    user_id = _logged_in()
+    if not user_id:
+        return jsonify({"error": "登入狀態已失效，請重新登入。"}), 401
+    d = _json_body()
+    current_password = str(d.get("current_password", ""))
+    new_password = str(d.get("new_password", ""))
+    if not 8 <= len(new_password) <= 128:
+        return jsonify({"error": "新密碼需為 8–128 個字元。"}), 400
+    with _db() as db:
+        user = db.execute("SELECT password_hash FROM users WHERE id=?", (user_id,)).fetchone()
+        if not user or not check_password_hash(user["password_hash"], current_password):
+            return jsonify({"error": "目前密碼不正確。"}), 401
+        db.execute("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(new_password), user_id))
+    return jsonify({"ok": True, "message": "密碼已更新。"})
+
+
 @app.post("/api/logout")
 def logout_api():
     session.clear(); return jsonify({"ok": True})
